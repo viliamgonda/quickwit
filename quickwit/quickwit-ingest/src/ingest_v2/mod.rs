@@ -34,7 +34,7 @@ mod workbench;
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::ops::{Add, AddAssign};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use std::{env, fmt};
 
 pub use broadcast::{
@@ -284,6 +284,15 @@ impl IngestRequestV2Builder {
             commit_type: commit_type as i32,
         };
         Some(ingest_request)
+    }
+}
+
+/// Returns the current wall-clock time in milliseconds since the Unix epoch, negative if the
+/// system clock is set before the epoch.
+pub(super) fn now_unix_timestamp_millis() -> i64 {
+    match SystemTime::now().duration_since(UNIX_EPOCH) {
+        Ok(duration) => duration.as_millis() as i64,
+        Err(error) => -(error.duration().as_millis() as i64),
     }
 }
 

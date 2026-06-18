@@ -238,6 +238,7 @@ impl IndexerState {
             indexed_splits: FnvHashMap::with_capacity_and_hasher(250, Default::default()),
             other_indexed_split_opt: None,
             checkpoint_delta,
+            min_arrival_timestamp_millis_opt: None,
             publish_lock,
             last_delete_opstamp,
             memory_usage: GaugeGuard::new(&IN_FLIGHT_INDEX_WRITER, 0.0),
@@ -282,6 +283,7 @@ impl IndexerState {
     ) -> Result<(), ActorExitStatus> {
         let IndexingWorkbench {
             checkpoint_delta,
+            min_arrival_timestamp_millis_opt,
             indexed_splits,
             other_indexed_split_opt,
             publish_lock,
@@ -300,6 +302,13 @@ impl IndexerState {
             .source_delta
             .extend(batch.checkpoint_delta)
             .context("batch delta does not follow indexer checkpoint")?;
+        *min_arrival_timestamp_millis_opt = [
+            *min_arrival_timestamp_millis_opt,
+            batch.min_arrival_timestamp_millis_opt,
+        ]
+        .into_iter()
+        .flatten()
+        .min();
         let mut memory_usage_delta: i64 = 0;
         counters.num_doc_batches_in_workbench += 1;
         for doc in batch.docs {
@@ -361,6 +370,7 @@ struct IndexingWorkbench {
     other_indexed_split_opt: Option<IndexedSplitBuilder>,
 
     checkpoint_delta: IndexCheckpointDelta,
+    min_arrival_timestamp_millis_opt: Option<i64>,
     publish_lock: PublishLock,
     // On workbench creation, we fetch from the metastore the last delete task opstamp.
     // We use this value to set the `delete_opstamp` of the workbench splits.
@@ -633,6 +643,7 @@ impl Indexer {
             indexed_splits,
             other_indexed_split_opt,
             checkpoint_delta,
+            min_arrival_timestamp_millis_opt,
             publish_lock,
             batch_parent_span,
             memory_usage,
@@ -681,6 +692,7 @@ impl Indexer {
             IndexedSplitBatchBuilder {
                 splits,
                 checkpoint_delta_opt: Some(checkpoint_delta),
+                min_arrival_timestamp_millis_opt,
                 publish_lock,
                 commit_trigger,
                 batch_parent_span,
@@ -810,62 +822,62 @@ mod tests {
             None,
         );
         let (indexer_mailbox, indexer_handle) = universe.spawn_builder().spawn(indexer);
-        indexer_mailbox
-            .send_message(ProcessedDocBatch::new(
-                vec![
-                    ProcessedDoc {
-                        doc: doc!(
-                            body_field=>"this is a test document",
-                            timestamp_field=>DateTime::from_timestamp_secs(1_662_529_435)
-                        ),
-                        fingerprint_opt: None,
-                        timestamp_opt: Some(DateTime::from_timestamp_secs(1_662_529_435)),
-                        partition: 1,
-                        num_bytes: 30,
-                    },
-                    ProcessedDoc {
-                        doc: doc!(
-                            body_field=>"this is a test document 2",
-                            timestamp_field=>DateTime::from_timestamp_secs(1_662_529_435)
-                        ),
-                        fingerprint_opt: None,
-                        timestamp_opt: Some(DateTime::from_timestamp_secs(1_662_529_435)),
-                        partition: 1,
-                        num_bytes: 30,
-                    },
-                ],
-                SourceCheckpointDelta::from_range(4..6),
-                false,
-            ))
-            .await?;
-        indexer_mailbox
-            .send_message(ProcessedDocBatch::new(
-                vec![
-                    ProcessedDoc {
-                        doc: doc!(
-                            body_field=>"this is a test document 3",
-                            timestamp_field=>DateTime::from_timestamp_secs(1_662_529_435i64)
-                        ),
-                        fingerprint_opt: None,
-                        timestamp_opt: Some(DateTime::from_timestamp_secs(1_662_529_435i64)),
-                        partition: 1,
-                        num_bytes: 30,
-                    },
-                    ProcessedDoc {
-                        doc: doc!(
-                            body_field=>"this is a test document 4",
-                            timestamp_field=>DateTime::from_timestamp_secs(1_662_529_435)
-                        ),
-                        fingerprint_opt: None,
-                        timestamp_opt: Some(DateTime::from_timestamp_secs(1_662_529_435)),
-                        partition: 1,
-                        num_bytes: 30,
-                    },
-                ],
-                SourceCheckpointDelta::from_range(6..8),
-                false,
-            ))
-            .await?;
+        let mut processed_doc_batch = ProcessedDocBatch::new(
+            vec![
+                ProcessedDoc {
+                    doc: doc!(
+                        body_field=>"this is a test document",
+                        timestamp_field=>DateTime::from_timestamp_secs(1_662_529_435)
+                    ),
+                    fingerprint_opt: None,
+                    timestamp_opt: Some(DateTime::from_timestamp_secs(1_662_529_435)),
+                    partition: 1,
+                    num_bytes: 30,
+                },
+                ProcessedDoc {
+                    doc: doc!(
+                        body_field=>"this is a test document 2",
+                        timestamp_field=>DateTime::from_timestamp_secs(1_662_529_435)
+                    ),
+                    fingerprint_opt: None,
+                    timestamp_opt: Some(DateTime::from_timestamp_secs(1_662_529_435)),
+                    partition: 1,
+                    num_bytes: 30,
+                },
+            ],
+            SourceCheckpointDelta::from_range(4..6),
+            false,
+        );
+        processed_doc_batch.min_arrival_timestamp_millis_opt = Some(2_000);
+        indexer_mailbox.send_message(processed_doc_batch).await?;
+        let mut processed_doc_batch = ProcessedDocBatch::new(
+            vec![
+                ProcessedDoc {
+                    doc: doc!(
+                        body_field=>"this is a test document 3",
+                        timestamp_field=>DateTime::from_timestamp_secs(1_662_529_435i64)
+                    ),
+                    fingerprint_opt: None,
+                    timestamp_opt: Some(DateTime::from_timestamp_secs(1_662_529_435i64)),
+                    partition: 1,
+                    num_bytes: 30,
+                },
+                ProcessedDoc {
+                    doc: doc!(
+                        body_field=>"this is a test document 4",
+                        timestamp_field=>DateTime::from_timestamp_secs(1_662_529_435)
+                    ),
+                    fingerprint_opt: None,
+                    timestamp_opt: Some(DateTime::from_timestamp_secs(1_662_529_435)),
+                    partition: 1,
+                    num_bytes: 30,
+                },
+            ],
+            SourceCheckpointDelta::from_range(6..8),
+            false,
+        );
+        processed_doc_batch.min_arrival_timestamp_millis_opt = Some(1_000);
+        indexer_mailbox.send_message(processed_doc_batch).await?;
         indexer_mailbox
             .send_message(ProcessedDocBatch::new(
                 vec![ProcessedDoc {
@@ -907,6 +919,7 @@ mod tests {
             index_checkpoint.source_delta,
             SourceCheckpointDelta::from_range(4..8)
         );
+        assert_eq!(batch.min_arrival_timestamp_millis_opt, Some(1_000));
         batch.splits.into_iter().next().unwrap().finalize()?;
         universe.assert_quit().await;
         Ok(())

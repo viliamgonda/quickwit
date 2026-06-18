@@ -85,6 +85,7 @@ See [Feuer's metric inventory](https://github.com/PSeitz/feuer/blob/main/metrics
 | `quickwit_indexing` | `processed_bytes`| Number of processed bytes by index, source and processed status in [`valid`, `schema_error`, `parse_error`, `transform_error`] | [`index`, `source`, `docs_processed_status`] | `counter` |
 | `quickwit_indexing` | `available_concurrent_upload_permits`| Number of available concurrent upload permits by component in [`merger`, `indexer`] | [`component`] | `gauge` |
 | `quickwit_indexing` | `ongoing_merge_operations`| Number of available concurrent upload permits by component in [`merger`, `indexer`]. | [`index`, `source`] | `gauge` |
+| `quickwit_indexing` | `time_to_search_seconds`| Time elapsed between the arrival of documents at the router and the publication of the split containing them, when they become searchable. Recorded once per publish for the earliest newly published document. Ingest v2 only, and only when ingesters run with `QW_ENABLE_ARRIVAL_TIMESTAMP_MRECORDS=true`. | [`index`, `source`] | `histogram` |
 
 ## Ingest Metrics
 

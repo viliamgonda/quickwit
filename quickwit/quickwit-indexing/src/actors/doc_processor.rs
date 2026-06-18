@@ -590,11 +590,13 @@ impl Handler<RawDocBatch> for DocProcessor {
             self.process_raw_doc(raw_doc, &mut processed_docs);
             ctx.record_progress();
         }
-        let processed_doc_batch = ProcessedDocBatch::new(
+        let mut processed_doc_batch = ProcessedDocBatch::new(
             processed_docs,
             raw_doc_batch.checkpoint_delta,
             raw_doc_batch.force_commit,
         );
+        processed_doc_batch.min_arrival_timestamp_millis_opt =
+            raw_doc_batch.min_arrival_timestamp_millis_opt;
         ctx.send_message(&self.indexer_mailbox, processed_doc_batch)
             .await?;
         Ok(())

@@ -46,6 +46,8 @@ pub struct ProcessedDocBatch {
     pub docs: Vec<ProcessedDoc>,
     pub checkpoint_delta: SourceCheckpointDelta,
     pub force_commit: bool,
+    /// Earliest router arrival timestamp of the docs, in milliseconds since the Unix epoch.
+    pub min_arrival_timestamp_millis_opt: Option<i64>,
     _gauge_guard: GaugeGuard,
 }
 
@@ -61,6 +63,7 @@ impl ProcessedDocBatch {
             docs,
             checkpoint_delta,
             force_commit,
+            min_arrival_timestamp_millis_opt: None,
             _gauge_guard: gauge_guard,
         }
     }

@@ -392,6 +392,7 @@ impl IngestRouter {
                 index_uid: Some(ingester_node.index_uid.clone()),
                 source_id: subrequest.source_id.clone(),
                 doc_batch: subrequest.doc_batch.clone(),
+                arrival_timestamp_millis: Some(workbench.arrival_timestamp_millis),
             };
             per_ingester_persist_subrequests
                 .entry(&ingester_node.node_id)

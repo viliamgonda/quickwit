@@ -27,6 +27,7 @@ use quickwit_proto::ingest::{IngestV2Error, RateLimitingCause, ShardIds};
 use quickwit_proto::types::{NodeId, SubrequestId};
 use tracing::warn;
 
+use super::now_unix_timestamp_millis;
 use super::publish_tracker::PublishTracker;
 use super::router::PersistRequestSummary;
 
@@ -49,6 +50,9 @@ pub(super) struct IngestWorkbench {
     pub unavailable_ingesters: HashSet<NodeId>,
     pub closed_shards: Vec<ShardIds>,
     publish_tracker: Option<PublishTracker>,
+    /// Time at which the router received the ingest request, in milliseconds since the Unix
+    /// epoch. Shared by all persist attempts.
+    pub arrival_timestamp_millis: i64,
 }
 
 /// Returns an iterator of pending of subrequests, sorted by sub request id.
@@ -84,6 +88,7 @@ impl IngestWorkbench {
             subworkbenches,
             max_num_attempts,
             publish_tracker,
+            arrival_timestamp_millis: now_unix_timestamp_millis(),
             ..Default::default()
         }
     }

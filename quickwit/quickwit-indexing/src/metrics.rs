@@ -18,6 +18,7 @@ use quickwit_metrics::{
     LabelNames, LazyCounter, LazyGauge, LazyHistogram, counter, histogram, label_names,
     label_values, lazy_counter, lazy_gauge, lazy_histogram,
 };
+use time::OffsetDateTime;
 
 pub(crate) const ACTOR_NAME: LabelNames<1> = label_names!("actor_name");
 pub(crate) const COMPONENT: LabelNames<1> = label_names!("component");
@@ -73,6 +74,28 @@ pub(crate) static PUBLISHED_SPLIT_SIZE_BYTES: LazyHistogram = lazy_histogram!(
     subsystem: "indexing",
     buckets: exponential_buckets(1_000_000.0, 2.0, 14).unwrap(),
 );
+
+pub(crate) static TIME_TO_SEARCH_SECONDS: LazyHistogram = lazy_histogram!(
+    name: "time_to_search_seconds",
+    description: "Time elapsed between the arrival of documents at the router and the publication of the split containing them, when they become searchable. Recorded once per publish for the earliest newly published document. Ingest v2 only.",
+    subsystem: "indexing",
+    buckets: exponential_buckets(0.25, 2.0, 16).unwrap(),
+);
+
+/// Records the time to search of the earliest newly published document.
+pub(crate) fn record_time_to_search(
+    index_id: &str,
+    source_id: &str,
+    arrival_timestamp_millis: i64,
+) {
+    let now_millis = (OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000) as i64;
+    // The clocks of the routers and indexers may be skewed.
+    let time_to_search_millis = now_millis.saturating_sub(arrival_timestamp_millis).max(0);
+    let index = quickwit_common::metrics::index_label(index_id);
+    let labels = label_values!(INDEX_SOURCE => index.to_string(), source_id.to_string());
+    histogram!(parent: TIME_TO_SEARCH_SECONDS, labels: [labels])
+        .observe(time_to_search_millis as f64 / 1_000.0);
+}
 
 /// Records one split after the metastore has successfully published it.
 ///
